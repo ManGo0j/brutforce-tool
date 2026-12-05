@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Rate-Limit Brute v2 — методичка</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: #232019; background: #fff;
+    font-family: Cambria, Georgia, "Times New Roman", serif;
+    font-size: 10.5pt; line-height: 1.5;
+  }
+  h1, h2, h3, h4 { font-family: "Segoe UI", Arial, sans-serif; color: #1b1914; }
+  h2 { font-size: 19pt; margin: 0 0 4mm; }
+  h3 { font-size: 12pt; margin: 6mm 0 2mm; }
+  h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; }
+  p { margin: 0 0 2.2mm; }
+  ul, ol { margin: 0 0 2.5mm; padding-left: 5.5mm; }
+  li { margin-bottom: 1.2mm; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 9pt; background: #f3efe5; padding: 0.3mm 1mm; }
+
+  .title { border-bottom: 2px solid #a8671f; padding-bottom: 5mm; margin-bottom: 6mm; }
+  .kicker { font-family: Consolas, monospace; font-size: 8.5pt; letter-spacing: .16em;
+    text-transform: uppercase; color: #a8671f; margin-bottom: 3mm; }
+  .title h1 { font-size: 30pt; margin: 0 0 2mm; letter-spacing: -.01em; }
+  .title .sub { font-size: 13pt; color: #4a453b; margin-bottom: 3mm; }
+  .title .meta { font-family: Consolas, monospace; font-size: 8.5pt; color: #756e60; }
+
+  .chapter { margin-bottom: 8mm; }
+  .chapter-2 { page-break-before: always; }
+  .chapno { font-family: Consolas, monospace; font-size: 8.5pt; letter-spacing: .16em;
+    text-transform: uppercase; color: #a8671f; margin-bottom: 1mm; }
+
+  .lead { font-size: 11pt; color: #35312a; }
+  .note { border-left: 2px solid #a8671f; background: #faf8f2; padding: 3mm 4mm; margin: 3mm 0; font-size: 9.8pt; }
+  .note b { font-family: "Segoe UI", Arial, sans-serif; }
+
+  table.tbl { width: 100%; border-collapse: collapse; margin: 3mm 0 4mm; font-size: 9.6pt; }
+  table.tbl th { text-align: left; font-family: "Segoe UI", Arial, sans-serif; font-size: 8.8pt;
+    text-transform: uppercase; letter-spacing: .06em; color: #5f584a;
+    border-bottom: 1px solid #b7ad9a; padding: 1.6mm 2mm; }
+  table.tbl td { border-bottom: 1px solid #e4ded1; padding: 1.6mm 2mm; vertical-align: top; }
+  table.tbl tr:last-child td { border-bottom: none; }
+
+  pre.code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt;
+    background: #f6f3ea; border: 1px solid #ddd6c8; padding: 3mm 3.5mm;
+    white-space: pre-wrap; margin: 2.5mm 0 3.5mm; line-height: 1.4; }
+  pre.code .c { color: #8a8270; }
+
+  figure { margin: 4mm 0; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #ddd6c8; display: block; }
+  figcaption { font-family: "Segoe UI", Arial, sans-serif; font-size: 8.4pt; color: #6f6859; margin-top: 1.5mm; }
+
+  .steps li { margin-bottom: 1.8mm; }
+  .small { font-size: 9pt; color: #5f584a; }
+  .kbd { font-family: Consolas, monospace; font-size: 8.8pt; border: 1px solid #c8c1b0; padding: 0 1mm; }
+
+  .toc { margin: 4mm 0 2mm; }
+  .toc div { display: flex; justify-content: space-between; border-bottom: 1px dotted #d9d3c5; padding: 1mm 0; font-size: 9.6pt; }
+  .toc span:last-child { color: #8a8270; font-family: Consolas, monospace; font-size: 8.6pt; }
+
+  .footer-space { height: 2mm; }
+</style>
+</head>
+<body>
+
+<header class="title">
+  <div class="kicker">методичка · v2.0</div>
+  <h1>Rate-Limit Brute</h1>
+  <div class="sub">Проверка наличия и обходимости рейт-лимитов</div>
+  <div class="meta">локальный инструмент · Node.js 18+ · декабрь 2026</div>
+</header>
+
+<div class="toc">
+  <div><span>Глава 1. Коротко: что это и с чего начать</span></div>
+  <div><span>Глава 2. Подробно: возможности и сценарии</span></div>
+</div>
+
+<!-- ============================ ГЛАВА 1 ============================ -->
+<section class="chapter">
+  <div class="chapno">Глава 1</div>
+  <h2>Коротко</h2>
+
+  <p class="lead">Rate-Limit Brute — локальный инструмент, который отправляет серии запросов
+  к выбранному эндпоинту с разными значениями полей и фиксирует момент, когда сервер начинает
+  ограничивать: по статус-коду, заголовкам или тексту ответа. Задача — не «сломать», а
+  <b>установить, есть ли лимит, где его порог и можно ли его обойти</b>.</p>
+
+  <h3>Запуск</h3>
+  <pre class="code">node server.js              <span class="c"># http://127.0.0.1:8791</span>
+PORT=9000 node server.js    <span class="c"># другой порт</span></pre>
+  <p>На Windows — двойной клик по <code>start.bat</code>. Внешние зависимости не нужны:
+  только Node.js 18+ и встроенные модули.</p>
+
+  <h3>Быстрый сценарий за пять шагов</h3>
+  <ol class="steps">
+    <li><b>Цель.</b> Указать URL, метод и формат тела. Кнопка «Загрузить страницу и найти поля»
+      подхватит cookies, CSRF-токен и поля формы.</li>
+    <li><b>Поля.</b> Для нужного поля выбрать «перебор», задать алфавит или список значений и длину.
+      Лишние поля — режим «фикс».</li>
+    <li><b>Движок.</b> Задать конкурентность (например, 5) и скорость: 0 — без ограничения,
+      либо фиксированный RPS.</li>
+    <li><b>Детекция.</b> Проверить статус <code>429</code>, заголовок <code>retry-after</code>
+      и авто-стоп после 3 лимитов подряд.</li>
+    <li><b>Запустить.</b> Смотреть на график и таблицу: где появились лимиты и что менялось.</li>
+  </ol>
+
+  <h3>Что показывает результат</h3>
+  <table class="tbl">
+    <thead><tr><th>Показатель</th><th>Смысл</th></tr></thead>
+    <tbody>
+      <tr><td>Отправлено</td><td>число выполненных запросов</td></tr>
+      <tr><td>Успешно</td><td>ответы 2xx–3xx, не помеченные как лимит</td></tr>
+      <tr><td>Лимит</td><td>сработала детекция рейт-лимита</td></tr>
+      <tr><td>Хиты</td><td>ответ совпал с маркером успеха (например, «welcome»)</td></tr>
+      <tr><td>Ошибки</td><td>4xx/5xx и сетевые ошибки</td></tr>
+      <tr><td>Зап/сек, время</td><td>фактический темп и длительность прогона</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note"><b>Границы применения.</b> Инструмент создаёт нагрузку. Работать только по активам,
+  на которые есть письменное разрешение (scope). Начинать с малой конкурентности и RPS,
+  держать включёнными авто-стоп и лимит запросов.</div>
+</section>
+
+<!-- ============================ ГЛАВА 2 ============================ -->
+<section class="chapter chapter-2">
+  <div class="chapno">Глава 2</div>
+  <h2>Подробно</h2>
+
+  <h3>2.1. Как устроено</h3>
+  <p>Один процесс Node.js: раздаёт интерфейс, выполняет запросы и отдаёт результаты потоком
+  (SSE). Состояние последнего прогона хранится в памяти и подхватывается после перезагрузки
+  страницы. Всё выполняется локально — наружу уходят только запросы к указанному URL.</p>
+
+  <figure>
+    <img src="file:///C:/Users/salih/projects/rate-limit-brute/preview-v2.png" alt="Интерфейс">
+    <figcaption>Общий вид: слева — вкладки конфигурации, справа — статистика, график, прогресс и таблица.</figcaption>
+  </figure>
+
+  <h3>2.2. Вкладка «Цель»</h3>
+  <ul>
+    <li><b>URL</b> — поддерживает подстановку <code>{{поле}}</code>: можно перебирать путь или query-параметр.</li>
+    <li><b>Метод</b> — POST, GET, PUT, PATCH, DELETE, OPTIONS.</li>
+    <li><b>Формат тела</b> — <code>form-urlencoded</code> (собирается из полей), <code>JSON</code>
+      или <code>raw</code>-шаблон. В JSON/raw подстановка <code>{{поле}}</code> экранируется корректно.</li>
+    <li><b>Заголовки</b> — произвольные пары; значения тоже поддерживают <code>{{поле}}</code>.</li>
+    <li><b>TLS</b> — можно отключить проверку сертификата для self-signed в контуре.</li>
+    <li><b>«Загрузить страницу»</b> — GET страницы, парсинг полей формы, hidden-токена и cookies.</li>
+  </ul>
+
+  <h3>2.3. Вкладка «Сессия»</h3>
+  <p>Перед прогоном инструмент может один раз загрузить страницу, чтобы взять cookies и
+  CSRF-токен. Токен ищется в hidden-полях с именами <code>*csrf*</code>/<code>*token*</code>
+  или в <code>&lt;meta&gt;</code>, затем подставляется в каждый запрос. Cookies можно задать и вручную.</p>
+
+  <h3>2.4. Вкладка «Поля»</h3>
+  <p>На каждое поле — своя карточка:</p>
+  <ul>
+    <li><b>Источник:</b> «алфавит» (набор символов + мин/макс длина) или «список» (wordlist, по одному значению в строке).</li>
+    <li><b>Кодирование:</b> <code>none</code>, <code>url</code>, <code>base64</code>, <code>hex</code>.</li>
+    <li><b>Префикс/суффикс</b> — литеральные обёртки вокруг значения.</li>
+    <li><b>Режим:</b> «перебор» или «фикс» (неизменное значение).</li>
+  </ul>
+  <p>Под полями считается число комбинаций. Режимы перебора: <b>декартово произведение</b>
+  (все комбинации) или <b>по одному полю</b> (варьируется одно, остальные фиксированы).
+  Слишком большое пространство (свыше 5 млн значений на длину) отклоняется с понятной ошибкой.</p>
+
+  <h3>2.5. Вкладка «Движок»</h3>
+  <table class="tbl">
+    <thead><tr><th>Параметр</th><th>Назначение</th></tr></thead>
+    <tbody>
+      <tr><td>Фиксированный RPS</td><td>точный темп через token bucket; 0 — без ограничения</td></tr>
+      <tr><td>Burst</td><td>допустимый всплеск сверх RPS</td></tr>
+      <tr><td>Разгон</td><td>старт → шаг → длительность шага → максимум; поиск порога</td></tr>
+      <tr><td>Параллельно</td><td>число одновременных запросов</td></tr>
+      <tr><td>Задержка / джиттер</td><td>пауза между стартами, если RPS не задан</td></tr>
+      <tr><td>Таймаут</td><td>предел ожидания ответа</td></tr>
+      <tr><td>Макс. запросов</td><td>жёсткий предел прогона (0 — все комбинации)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.6. Вкладка «Детекция»</h3>
+  <p>Запрос считается ограниченным, если выполнено любое условие:</p>
+  <ul>
+    <li>статус-код входит в список (по умолчанию <code>429</code>);</li>
+    <li>заголовок <code>*remaining*</code>/<code>*quota*</code>/<code>*left*</code> равен 0;</li>
+    <li>присутствует <code>retry-after</code>;</li>
+    <li>тело ответа совпало с regex-маркером.</li>
+  </ul>
+  <p>Дополнительно задаются маркеры <b>«хит»</b> (успех, например <code>welcome</code>) и
+  <b>«блокировка»</b> (captcha/lock). Стоп-условия: N лимитов подряд, первый хит,
+  первая блокировка, лимит запросов.</p>
+
+  <h3>2.7. Вкладка «Обход»</h3>
+  <p>Проверка того, можно ли обойти лимит по IP или по клиенту:</p>
+  <ul>
+    <li><b>Ротация X-Forwarded-For</b> — свой заголовок и список адресов.</li>
+    <li><b>Ротация User-Agent</b> — из встроенного набора.</li>
+    <li><b>Пул прокси</b> — список прокси, назначение на каждый запрос.</li>
+  </ul>
+
+  <table class="tbl">
+    <thead><tr><th>Формат строки</th><th>Пример</th></tr></thead>
+    <tbody>
+      <tr><td><code>host:port</code></td><td><code>127.0.0.1:8080</code></td></tr>
+      <tr><td><code>host:port:user:pass</code></td><td><code>10.0.0.5:3128:user:secret</code></td></tr>
+      <tr><td><code>http://user:pass@host:port</code></td><td><code>http://user:secret@10.0.0.5:3128</code></td></tr>
+      <tr><td><code>socks5://host:port</code></td><td><code>socks5://10.0.0.6:1080</code></td></tr>
+      <tr><td><code>socks5://user:pass@host:port</code></td><td><code>socks5://u:p@10.0.0.6:1080</code></td></tr>
+    </tbody>
+  </table>
+  <p>Режим — «по кругу» или «случайно». Для HTTPS-целей через HTTP-прокси используется
+  <code>CONNECT</code>, для SOCKS5 — собственный handshake. В аналитике отображается число
+  задействованных прокси.</p>
+
+  <div class="note"><b>Зачем это нужно.</b> Если лимит сбрасывается подменой XFF или сменой
+  прокси — это уязвимость конфигурации: ограничение привязано к легко подделываемому признаку.
+  Такой результат фиксируется в отчёте наравне с отсутствием лимита.</div>
+
+  <h3>2.8. Аналитика и результаты</h3>
+  <ul>
+    <li>График RPS и лимитов по времени; p50/p95/p99 задержек; прогресс по числу комбинаций.</li>
+    <li>Фильтры «Все / Лимит / Хиты / Ошибки / Успешные», поиск и сортировка по колонкам.</li>
+    <li>Клик по строке — детали запроса и ответа, кнопка «Копировать cURL».</li>
+    <li>Экспорт CSV (с BOM для Excel) и JSON; результаты последнего прогона сохраняются в памяти.</li>
+  </ul>
+
+  <h3>2.9. Профили, темы, ссылки</h3>
+  <p>Конфигурацию можно сохранить в браузере, экспортировать и импортировать JSON.
+  Тема — тёмная или светлая. Быстрые ссылки: <code>?tab=fields</code>, <code>?tab=detect</code>,
+  <code>?theme=light</code>, <code>#limited</code>, <code>#hit</code>.</p>
+
+  <h3>2.10. Сценарии</h3>
+
+  <h4>Сценарий 1. Есть ли лимит на форме логина</h4>
+  <ol class="steps">
+    <li>Цель: URL формы, POST, form-urlencoded; «Загрузить страницу».</li>
+    <li>Поля: <code>username</code> — фикс <code>admin</code>; <code>password</code> — перебор, алфавит <code>A–Z0–9</code>, длина 4.</li>
+    <li>Режим: по одному полю. Движок: параллельно 5, RPS 0. Детекция: 429 + retry-after, авто-стоп 3.</li>
+    <li>Запуск. Если лимит есть — прогон остановится на первых же 429; в таблице видно, на каком запросе это произошло.</li>
+  </ol>
+
+  <h4>Сценарий 2. Найти порог лимита</h4>
+  <ol class="steps">
+    <li>Движок: режим «Разгон», старт 5, шаг 5, длительность шага 1000 мс, максимум 200.</li>
+    <li>Детекция: авто-стоп 3. Запуск.</li>
+    <li>На графике видно, на каком RPS появляются лимиты; «Текущий RPS» в момент остановки — оценка порога.</li>
+  </ol>
+
+  <h4>Сценарий 3. Обходится ли лимит по IP</h4>
+  <ol class="steps">
+    <li>Сначала контрольный прогон без обхода — зафиксировать наличие лимита.</li>
+    <li>Включить ротацию X-Forwarded-For со списком адресов; повторить.</li>
+    <li>Затем добавить пул прокси (HTTP или SOCKS5) и повторить ещё раз.</li>
+    <li>Если лимит перестаёт срабатывать — ограничение обходится подменой IP; это находка.</li>
+  </ol>
+
+  <h4>Сценарий 4. Wordlist и поиск валидного значения</h4>
+  <ol class="steps">
+    <li>Поле: источник «список», вставить значения (по одному в строке).</li>
+    <li>Детекция: маркер успеха (например, <code>welcome</code>), включить «остановиться на первом хите».</li>
+    <li>Запуск. При совпадении прогон остановится, строка подсветится как «ХИТ».</li>
+  </ol>
+
+  <h4>Сценарий 5. JSON API с CSRF</h4>
+  <ol class="steps">
+    <li>Цель: POST, JSON; шаблон тела <code>{"login":"{{login}}","pass":"{{password}}"}</code>.</li>
+    <li>Сессия: включить предзагрузку и авто-подхват CSRF.</li>
+    <li>Поля и детекция — как в сценарии 1. Токен подставится в каждый запрос автоматически.</li>
+  </ol>
+
+  <h3>2.11. Ограничения и рекомендации</h3>
+  <ul>
+    <li>Лимит может быть «мягким»: 200 с текстом ошибки или задержкой. Используйте маркеры тела,
+      а не только 429.</li>
+    <li>429 без <code>Retry-After</code> — тоже лимит; проверяйте оба признака.</li>
+    <li>Качество прокси влияет на результат: медленные и «мёртвые» прокси дают ошибки,
+      а не лимиты. Следите за колонкой ошибок.</li>
+    <li>Публичные прокси не использовать для чувствительных данных.</li>
+    <li>Не превышайте согласованный scope и темп; авто-стоп и лимит запросов — обязательные
+      предохранители при первых прогонах.</li>
+  </ul>
+
+  <h3>2.12. API (для автоматизации)</h3>
+  <table class="tbl">
+    <thead><tr><th>Метод</th><th>Путь</th><th>Назначение</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/api/start</code></td><td>запуск задачи (JSON-конфиг)</td></tr>
+      <tr><td>POST</td><td><code>/api/stop</code></td><td>остановка</td></tr>
+      <tr><td>POST</td><td><code>/api/pause</code> · <code>/api/resume</code></td><td>пауза и продолжение</td></tr>
+      <tr><td>GET</td><td><code>/api/status</code></td><td>статистика</td></tr>
+      <tr><td>GET</td><td><code>/api/results</code></td><td>результаты последнего прогона</td></tr>
+      <tr><td>POST</td><td><code>/api/fetch</code></td><td>поля, cookies, CSRF</td></tr>
+      <tr><td>GET</td><td><code>/api/events</code></td><td>SSE: request / stats / done / error</td></tr>
+    </tbody>
+  </table>
+
+  <p class="small">Проверка работоспособности: <code>node test/smoke.js</code> — 25 проверок,
+  включая wordlist, кодировки, хиты, XFF, RPS, HTTP-прокси и SOCKS5.</p>
+</section>
+
+</body>
+</html>

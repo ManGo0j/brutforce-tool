@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rate-Limit Brute v2</title>
+<script>
+  // тема до первой отрисовки — без «мигания»
+  (function () {
+    try {
+      var t = localStorage.getItem('rlbrute.theme') || 'dark';
+      var q = new URLSearchParams(location.search).get('theme');
+      if (q === 'light' || q === 'dark') t = q;
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-name">rate-limit brute</span>
+    <span class="ver">v2</span>
+  </div>
+  <div class="topbar-right">
+    <button id="btnProfiles" class="btn tiny ghost" title="Профили конфигурации">Профили</button>
+    <button id="btnTheme" class="btn tiny ghost" title="Сменить тему">◐</button>
+    <span id="conn" class="conn off">offline</span>
+  </div>
+</header>
+
+<!-- панель профилей -->
+<div id="profilePanel" class="profile-panel" hidden>
+  <div class="pp-row">
+    <input id="profileName" type="text" placeholder="имя профиля" />
+    <button id="btnSaveProfile" class="btn tiny primary">Сохранить</button>
+    <button id="btnExportCfg" class="btn tiny">Экспорт JSON</button>
+    <button id="btnImportCfg" class="btn tiny">Импорт JSON</button>
+    <input id="fileImport" type="file" accept="application/json,.json" hidden />
+  </div>
+  <div id="profilesList" class="profiles-list"></div>
+</div>
+
+<main class="layout">
+
+  <!-- ============================ КОНФИГУРАЦИЯ ============================ -->
+  <aside class="panel config">
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="target">Цель</button>
+      <button class="tab" data-tab="session">Сессия</button>
+      <button class="tab" data-tab="fields">Поля</button>
+      <button class="tab" data-tab="engine">Движок</button>
+      <button class="tab" data-tab="detect">Детекция</button>
+      <button class="tab" data-tab="bypass">Обход</button>
+    </nav>
+
+    <div class="config-scroll">
+
+      <!-- Цель -->
+      <section class="pane active" data-pane="target">
+        <div class="grid2">
+          <label class="col"><span>Метод</span>
+            <select id="method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>OPTIONS</option></select>
+          </label>
+          <label class="col"><span>Формат тела</span>
+            <select id="contentType"><option value="form">form-urlencoded</option><option value="json">JSON</option><option value="raw">raw</option></select>
+          </label>
+        </div>
+
+        <label class="block"><span>URL (поддерживает <code>{{поле}}</code>)</span>
+          <input id="url" type="text" placeholder="https://target.local/api/login" autocomplete="off" />
+        </label>
+
+        <label class="block" id="rawCtWrap" style="display:none"><span>Content-Type</span>
+          <input id="rawContentType" type="text" placeholder="text/plain" />
+        </label>
+
+        <label class="block" id="bodyTplWrap" style="display:none"><span>Шаблон тела — <code>{{поле}}</code></span>
+          <textarea id="bodyTemplate" rows="4" placeholder='{"login":"{{login}}","pass":"{{pass}}"}'></textarea>
+        </label>
+
+        <label class="check"><input id="rejectUnauthorized" type="checkbox" checked /><span>Проверять TLS-сертификат</span></label>
+
+        <button id="btnFetch" class="btn secondary block">⇩ Загрузить страницу и найти поля</button>
+        <div id="fetchInfo" class="fetch-info"></div>
+
+        <div class="subtitle">Заголовки</div>
+        <div id="headersList" class="kv-list"></div>
+        <button class="btn tiny" data-add="headers">+ заголовок</button>
+      </section>
+
+      <!-- Сессия -->
+      <section class="pane" data-pane="session">
+        <label class="check"><input id="sessionFetch" type="checkbox" checked /><span>Перед запуском загрузить страницу (cookies)</span></label>
+        <label class="check"><input id="csrfEnabled" type="checkbox" checked /><span>Авто-подхват CSRF/токена</span></label>
+        <label class="block"><span>Имя CSRF-поля</span><input id="csrfName" type="text" placeholder="csrf_token" /></label>
+        <label class="block"><span>Значение CSRF (если вручную)</span><input id="csrfValue" type="text" placeholder="auto" /></label>
+        <div class="subtitle">Cookies (вручную)</div>
+        <div id="cookiesList" class="kv-list"></div>
+        <button class="btn tiny" data-add="cookies">+ cookie</button>
+      </section>
+
+      <!-- Поля -->
+      <section class="pane" data-pane="fields">
+        <div id="fieldsList" class="fields"></div>
+        <div class="row">
+          <button id="btnAddField" class="btn tiny">+ поле</button>
+          <span id="estimate" class="estimate"></span>
+        </div>
+        <div class="subtitle">Режим перебора</div>
+        <label class="radio"><input type="radio" name="mode" value="cartesian" checked /><span><b>Декартово произведение</b> — все комбинации всех полей</span></label>
+        <label class="radio"><input type="radio" name="mode" value="perfield" /><span><b>По одному полю</b> — варьируется одно поле</span></label>
+      </section>
+
+      <!-- Движок -->
+      <section class="pane" data-pane="engine">
+        <div class="subtitle">Ограничение скорости</div>
+        <label class="radio"><input type="radio" name="rateMode" value="fixed" checked /><span><b>Фиксированный RPS</b> (0 = без ограничения)</span></label>
+        <label class="radio"><input type="radio" name="rateMode" value="ramp" /><span><b>Разгон</b> — ступенчатое увеличение RPS (поиск порога)</span></label>
+
+        <div id="rateFixedWrap" class="grid2 section-gap">
+          <label class="col"><span>Запросов/сек</span><input id="targetRps" type="number" min="0" step="1" value="0" /></label>
+          <label class="col"><span>Burst (всплеск)</span><input id="burst" type="number" min="1" step="1" value="1" /></label>
+        </div>
+
+        <div id="rateRampWrap" class="grid2 section-gap" style="display:none">
+          <label class="col"><span>Старт RPS</span><input id="startRps" type="number" min="1" value="5" /></label>
+          <label class="col"><span>Шаг RPS</span><input id="stepRps" type="number" min="1" value="5" /></label>
+          <label class="col"><span>Длительность шага, мс</span><input id="stepDurationMs" type="number" min="250" value="1000" /></label>
+          <label class="col"><span>Макс. RPS</span><input id="maxRps" type="number" min="1" value="200" /></label>
+        </div>
+
+        <div class="subtitle">Производительность</div>
+        <div class="grid2">
+          <label class="col"><span>Параллельно</span><input id="concurrency" type="number" min="1" value="5" /></label>
+          <label class="col"><span>Таймаут, мс</span><input id="timeoutMs" type="number" min="100" value="10000" /></label>
+          <label class="col"><span>Задержка, мс</span><input id="delayMs" type="number" min="0" value="0" /></label>
+          <label class="col"><span>Джиттер, мс</span><input id="jitterMs" type="number" min="0" value="0" /></label>
+          <label class="col"><span>Макс. запросов (0 = все)</span><input id="maxRequests" type="number" min="0" value="0" /></label>
+        </div>
+      </section>
+
+      <!-- Детекция -->
+      <section class="pane" data-pane="detect">
+        <div class="subtitle">Рейт-лимит</div>
+        <label class="block"><span>Статус-коды</span><input id="rlStatuses" type="text" value="429" /></label>
+        <label class="block"><span>Заголовки (remaining=0 / retry-after)</span><input id="rlHeaders" type="text" placeholder="retry-after, x-ratelimit-remaining" /></label>
+        <label class="block"><span>Маркер в теле (regex через <code>|</code>)</span><input id="rlMarkers" type="text" placeholder="too many requests|заблокирован" /></label>
+        <label class="col"><span>Авто-стоп после N лимитов подряд (0 = выкл)</span><input id="stopAfter" type="number" min="0" value="0" /></label>
+
+        <div class="subtitle">Классификация</div>
+        <label class="block"><span>«Хит» — маркер успеха (regex через <code>|</code>)</span><input id="successMarkers" type="text" placeholder="welcome|dashboard|токен" /></label>
+        <label class="block"><span>«Блокировка» — captcha/lock (regex через <code>|</code>)</span><input id="blockedMarkers" type="text" placeholder="captcha|locked|заблокирован" /></label>
+        <label class="check"><input id="stopOnHit" type="checkbox" /><span>Остановиться на первом «хите»</span></label>
+        <label class="check"><input id="stopOnBlocked" type="checkbox" /><span>Остановиться на первой «блокировке»</span></label>
+      </section>
+
+      <!-- Обход -->
+      <section class="pane" data-pane="bypass">
+        <label class="check"><input id="xffEnabled" type="checkbox" /><span>Ротация <b>X-Forwarded-For</b> (проверка обхода IP-лимита)</span></label>
+        <label class="block"><span>Имя заголовка</span><input id="xffHeader" type="text" value="X-Forwarded-For" /></label>
+        <label class="block"><span>Список IP (по одному в строке)</span>
+          <textarea id="xffValues" rows="4" placeholder="10.0.0.1&#10;10.0.0.2&#10;10.0.0.3"></textarea>
+        </label>
+        <label class="check"><input id="uaEnabled" type="checkbox" /><span>Ротация <b>User-Agent</b></span></label>
+
+        <div class="subtitle">Пул прокси — обход лимита по IP</div>
+        <label class="block"><span>Прокси — по одному в строке</span>
+          <textarea id="proxyList" rows="5" placeholder="127.0.0.1:8080&#10;http://user:pass@10.0.0.5:3128&#10;socks5://10.0.0.6:1080"></textarea>
+        </label>
+        <label class="col"><span>Режим ротации</span>
+          <select id="proxyMode">
+            <option value="round-robin">по кругу</option>
+            <option value="random">случайно</option>
+          </select>
+        </label>
+        <div class="note">Форматы: <code>host:port</code>, <code>host:port:user:pass</code>,
+          <code>http://user:pass@host:port</code>, <code>socks5://host:port</code>.<br>
+          Прокси назначается на каждый запрос — так лимит по IP распределяется по разным адресам.</div>
+
+        <div class="note">Обход лимита ценен как проверка: если лимит сбрасывается подменой XFF или
+          сменой прокси — это уязвимость конфигурации, её стоит фиксировать в отчёте.</div>
+      </section>
+
+    </div>
+
+    <div class="controls">
+      <button id="btnStart" class="btn primary">▶ Запустить</button>
+      <button id="btnPause" class="btn" disabled>⏸ Пауза</button>
+      <button id="btnStop" class="btn danger" disabled>■ Стоп</button>
+    </div>
+  </aside>
+
+  <!-- ============================ РЕЗУЛЬТАТЫ ============================ -->
+  <section class="panel results">
+
+    <div class="stats">
+      <div class="stat"><div class="v" id="stSent">0</div><div class="l">отправлено</div></div>
+      <div class="stat ok"><div class="v" id="stSuccess">0</div><div class="l">успешно</div></div>
+      <div class="stat warn"><div class="v" id="stLimited">0</div><div class="l">лимит</div></div>
+      <div class="stat hit"><div class="v" id="stHits">0</div><div class="l">хиты</div></div>
+      <div class="stat err"><div class="v" id="stError">0</div><div class="l">ошибки</div></div>
+      <div class="stat"><div class="v" id="stRps">0</div><div class="l">зап/сек</div></div>
+      <div class="stat"><div class="v" id="stTime">0.0s</div><div class="l">время</div></div>
+    </div>
+
+    <div class="analytics">
+      <canvas id="chart" height="90"></canvas>
+      <div class="side">
+        <div class="rowline"><span>Текущий RPS</span><b id="curRate">—</b></div>
+        <div class="rowline"><span>прокси</span><b id="proxyUsed">0</b></div>
+        <div class="rowline"><span>p50</span><b id="p50">—</b></div>
+        <div class="rowline"><span>p95</span><b id="p95">—</b></div>
+        <div class="rowline"><span>p99</span><b id="p99">—</b></div>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress"><div id="progressFill"></div></div>
+      <span id="progressText" class="progress-text">—</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="filters" id="filters">
+        <button class="chip active" data-filter="all">Все</button>
+        <button class="chip" data-filter="limited">Лимит</button>
+        <button class="chip" data-filter="hit">Хиты</button>
+        <button class="chip" data-filter="error">Ошибки</button>
+        <button class="chip" data-filter="success">Успешные</button>
+      </div>
+      <div class="toolbar-right">
+        <input id="searchInput" class="search" type="text" placeholder="поиск…" />
+        <span id="runStatus" class="run-status idle">готов</span>
+        <button id="btnCsv" class="btn tiny secondary">CSV</button>
+        <button id="btnJson" class="btn tiny secondary">JSON</button>
+        <button id="btnClear" class="btn tiny secondary">Очистить</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="res">
+        <thead>
+          <tr>
+            <th class="c-seq sortable" data-sort="seq">#</th>
+            <th class="c-vals">Значения</th>
+            <th class="c-status sortable" data-sort="status">Статус</th>
+            <th class="c-time sortable" data-sort="ms">мс</th>
+            <th class="c-size sortable" data-sort="size">байт</th>
+            <th class="c-rl">Лимит</th>
+            <th class="c-hit">Хит</th>
+            <th class="c-snip">Фрагмент</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div id="empty" class="empty">Результаты появятся здесь после запуска.</div>
+    </div>
+
+    <div class="footnote">
+      Клик по строке — детали и «копировать как cURL». «Хит» определяется маркерами успеха из вкладки «Детекция».
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span id="modalTitle">Детали</span>
+      <div class="modal-actions">
+        <button id="btnCurl" class="btn tiny secondary">Копировать cURL</button>
+        <button id="modalClose" class="btn tiny">✕</button>
+      </div>
+    </div>
+    <pre id="modalBody"></pre>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
