@@ -26,7 +26,7 @@ const zlib = require('zlib');
 
 const PORT = Number(process.env.PORT) || 8791;
 const HOST = process.env.HOST || '127.0.0.1';
-const PUBLIC_DIR = path.join(__dirname, 'public');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 /* ------------------------------------------------------------------ */
 /* Утилиты                                                              */

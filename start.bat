@@ -17,5 +17,5 @@ echo  Запускаю Rate-Limit Brute...
 echo  Открой в браузере: http://127.0.0.1:8791
 echo  Остановить: Ctrl+C
 echo.
-node server.js
+node src\server.js
 if errorlevel 1 pause

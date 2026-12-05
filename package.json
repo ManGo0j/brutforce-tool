@@ -1,0 +1,22 @@
+{
+  "name": "rate-limit-brute",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Локальный инструмент для проверки наличия и обходимости рейт-лимитов",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/smoke.js"
+  },
+  "keywords": [
+    "security",
+    "rate-limit",
+    "bruteforce",
+    "pentest",
+    "proxy"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

@@ -239,7 +239,7 @@ async function run(cfg, timeoutMs = 30000) {
 
 async function main() {
   await new Promise((r) => mock.listen(Number(MOCK_PORT), '127.0.0.1', r));
-  require('../server.js');
+  require('../src/server.js');
   await sleep(400);
 
   const hitsA = { n: 0 };

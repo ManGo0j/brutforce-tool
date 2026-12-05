@@ -16,4 +16,4 @@ Write-Host " Открой в браузере: http://127.0.0.1:8791" -Foregroun
 Write-Host " Остановить: Ctrl+C" -ForegroundColor DarkGray
 Write-Host ""
 
-& node .\server.js
+& node .\src\server.js
